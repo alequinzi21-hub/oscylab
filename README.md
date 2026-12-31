@@ -87,6 +87,62 @@ All the parameters are required: there are no default values. The result has
 the same unit as `amplitude`. A `ValueError` is raised if `frequency`,
 `damping` or `amplitude` is not valid.
 
+## Simulate a measurement
+
+A real sensor never reads the ideal motion: every reading has a small random
+error. The module `oscylab.simulation` creates measurements of this kind, to
+study how noise affects the results before doing a real experiment.
+
+```python
+from oscylab.simulation import sample_times, simulate_measurement
+
+times = sample_times(duration=2, sampling_rate=20)
+positions = simulate_measurement(
+    times, frequency=1, damping=0.1, amplitude=1, noise=0.05, seed=42
+)
+print(len(positions))  # 40
+print([round(position, 3) for position in positions[:4]])
+# [0.993, 0.943, 0.811, 0.647]
+```
+
+The sensor reads 40 positions, one every 0.05 seconds. The first is 0.993
+instead of 1 because of the noise.
+
+| Function | What it does |
+|---|---|
+| `sample_times` | Chooses when to measure, from zero and at a constant rate |
+| `add_noise` | Adds random errors to a list of positions |
+| `simulate_measurement` | Computes the ideal motion and adds the noise to it |
+
+These parameters are added to those of `free_response`:
+
+| Parameter | Meaning | Valid values |
+|---|---|---|
+| `duration` | Length of the measurement, in seconds | Positive |
+| `sampling_rate` | Number of points measured every second | Positive |
+| `noise` | Standard deviation of the errors, in the unit of `amplitude` | Zero or more |
+| `seed` | Number that selects the random errors | Any integer |
+
+All the parameters are required: there are no default values. A `ValueError`
+is raised if a value is not valid.
+
+### Noise model
+
+The errors are drawn from a Gaussian distribution with mean zero and standard
+deviation `noise`. This is a good choice when the error is the sum of many
+small and independent disturbances. The model assumes that:
+
+- the error of each point is independent of the others;
+- the size of the noise is the same during the whole measurement;
+- the sensor has no systematic error.
+
+### Repeatable results
+
+The errors come from the pseudorandom generator of Python: they behave
+statistically like real noise, but they are fully determined by `seed`. The
+same seed always gives the same measurement, so a result can be reproduced.
+To simulate independent measurements, use a different seed for each one.
+
 \## Status
 
 
