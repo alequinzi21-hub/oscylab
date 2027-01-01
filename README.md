@@ -143,6 +143,103 @@ statistically like real noise, but they are fully determined by `seed`. The
 same seed always gives the same measurement, so a result can be reproduced.
 To simulate independent measurements, use a different seed for each one.
 
+## Estimate the parameters from a measurement
+
+In a real experiment the frequency and the damping are unknown: the sensor
+measures only the positions. The function `fit_oscillator` estimates the
+parameters of the oscillator from these positions, and tells how uncertain
+each estimate is.
+
+This example uses a simulated measurement, so the true values are known and
+the result can be checked. With a real sensor, `times` and `positions` are the
+lists of the measured values.
+
+```python
+from oscylab.identification import fit_oscillator
+from oscylab.simulation import sample_times, simulate_measurement
+
+times = sample_times(duration=2, sampling_rate=20)
+positions = simulate_measurement(
+    times, frequency=1, damping=0.1, amplitude=1, noise=0.05, seed=42
+)
+
+result = fit_oscillator(times, positions, initial_frequency=1.2)
+print(round(result.frequency, 3), round(result.frequency_error, 3))
+# 0.996 0.003
+print(round(result.damping, 3), round(result.damping_error, 3))
+# 0.094 0.004
+```
+
+The estimated damping is 0.094 ± 0.004, and the true value is 0.1. The
+difference is less than 2 uncertainties, so the two values agree: with
+Gaussian noise, 99.7% of the estimates are within 3 uncertainties of the true
+value.
+
+| Parameter | Meaning | Valid values |
+|---|---|---|
+| `times` | Times of the measurement, in seconds after the release | At least 4 |
+| `positions` | Measured positions, from the equilibrium | One for each time |
+| `initial_frequency` | Approximate frequency, in hertz | Positive |
+
+All the parameters are required: there are no default values. A good
+`initial_frequency` is 1 divided by the time between two peaks. It does not
+need to be precise: in our trials, values from one third to three times the
+true frequency gave the correct result.
+
+The function returns a `FitResult` with these attributes:
+
+| Attribute | Meaning | Uncertainty |
+|---|---|---|
+| `frequency` | Natural frequency $f$, in hertz | `frequency_error` |
+| `damping` | Damping ratio $\zeta$ | `damping_error` |
+| `amplitude` | Position $A$ at the release | `amplitude_error` |
+
+The function stops with an error in these cases:
+
+| Error | When |
+|---|---|
+| `ValueError` | A parameter is not valid |
+| `ValueError` | The estimated damping is below 0.001 or above 0.999 |
+| `RuntimeError` | The search does not find a solution |
+
+The second case means that the data do not show a damped oscillation, or that
+they are not enough to estimate the damping.
+
+### How the fit works
+
+The positions are enough because each parameter changes the curve $x(t)$ in a
+different way: $A$ sets its starting point, $f$ sets how close the peaks are
+and $\zeta$ sets how fast they become lower.
+
+The fit tries many values of the three parameters and chooses the curve
+closest to the data, the one with the smallest sum of squared distances from
+the measured positions (least squares). The search is done by the function
+`curve_fit` of SciPy.
+
+The uncertainties are computed from the distances between the data and this
+curve, so the size of the noise does not need to be known.
+
+Velocity and acceleration are not used: computing them from noisy positions
+would make the noise much larger.
+
+### Limits of the estimate
+
+The fit gives correct results only if the data follow the assumptions of the
+model and of the noise described above. In some cases the result is wrong, but
+no error is raised:
+
+- **Shifted positions.** If the sensor does not read zero at the equilibrium,
+  subtract that value from all the positions before the fit.
+- **Constant signal.** If the oscillator does not move, the result has no
+  meaning.
+
+Two more limits:
+
+- Four points are the minimum for the calculation, but they do not guarantee a
+  good precision.
+- The mass, the spring constant and the friction cannot be found separately,
+  but only combined in $f$ and $\zeta$.
+
 \## Status
 
 
